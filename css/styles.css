@@ -206,3 +206,4 @@ body.readonly .w { display: none !important; }
 .right { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .whoami { margin-left: 0; }
 @media (max-width: 640px) { .right { margin-left: 0; width: 100%; } }
+.task.past { opacity: 0.6; }

@@ -55,6 +55,7 @@ const S = {
   showDeadlines: store.get("deadlines", true),
   agendaTeam: store.get("agendaTeam", ""),
   hideDone: store.get("hideDone", false),
+  showPast: store.get("showPast", false),
   pickedMe: store.get("me", ""),
   // The signed-in person's member record: matched by email, else the member they picked.
   get me() {
@@ -75,6 +76,9 @@ const namesOf = ids => ids.map(id => memberById(id)?.name || "Someone").join(", 
 const tcVar = tid => { const t = teamById(tid); return t ? `var(--t${(t.color ?? 0) % 8})` : "var(--muted)"; };
 const teamLabel = tid => { const t = teamById(tid); return t ? (t.short || t.name) : "Whole LC"; };
 const commentsOf = tid => S.comments.filter(c => c.taskId === tid).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+// A task leaves the agendas once its deadline day is over. It is never deleted
+// and stays on the calendar.
+const isPast = t => !!t.due && t.due.slice(0, 10) < todayStr();
 function dueState(t) {
   if (t.done) return "done"; if (!t.due) return "";
   const d = new Date(t.due.length > 10 ? t.due : t.due + "T23:59");
@@ -253,7 +257,9 @@ function viewAgendas() {
   const team = teamById(tid);
   const ms = membersOf(tid);
   if (S.me && ms.some(m => m.id === S.me)) ms.sort((a, b) => (b.id === S.me) - (a.id === S.me));
-  const teamTasks = S.tasks.filter(t => assignees(t).some(id => ms.some(m => m.id === id)));
+  const teamAll = S.tasks.filter(t => assignees(t).some(id => ms.some(m => m.id === id)));
+  const pastCount = teamAll.filter(isPast).length;
+  const teamTasks = teamAll.filter(t => !isPast(t));
   const open = teamTasks.filter(t => !t.done);
   const overdue = open.filter(t => dueState(t) === "overdue").length;
   const soon = open.filter(t => dueState(t) === "soon").length;
@@ -266,6 +272,7 @@ function viewAgendas() {
       el("span", { class: "stat" }, el("b", { text: soon }), "due in 48h"),
       el("span", { class: "stat" }, el("b", { text: teamTasks.length - open.length }), "done")),
     el("span", { class: "grow" }),
+    pastCount ? el("label", { class: "check" }, el("input", { type: "checkbox", id: "show-past", checked: S.showPast, onchange: e => { S.showPast = e.target.checked; store.set("showPast", S.showPast); render(); } }), `Show past (${pastCount})`) : null,
     el("label", { class: "check" }, el("input", { type: "checkbox", id: "hide-done", checked: S.hideDone, onchange: e => { S.hideDone = e.target.checked; store.set("hideDone", S.hideDone); render(); } }), "Hide done"),
     el("button", { class: "btn primary w", type: "button", text: "+ New task", onclick: () => taskModal(null, ms.find(m => m.id === S.me)?.id || ms[0]?.id) })
   );
@@ -276,15 +283,17 @@ function viewAgendas() {
       el("button", { class: "btn primary w", type: "button", text: "+ Add member", onclick: () => memberModal(null, tid) })));
 
   const cards = el("div", { class: "cards" }, ms.map(m => {
-    const all = S.tasks.filter(t => assignees(t).includes(m.id));
+    const mine = S.tasks.filter(t => assignees(t).includes(m.id));
+    const all = mine.filter(t => !isPast(t));
     const done = all.filter(t => t.done).length;
-    const list = sortTasks(S.hideDone ? all.filter(t => !t.done) : all);
+    const shown = S.showPast ? mine : all;
+    const list = sortTasks(S.hideDone ? shown.filter(t => !t.done) : shown);
     return el("article", { class: `card ${m.id === S.me ? "me" : ""}` },
       el("div", { class: "card-h" },
         el("div", { class: "row" }, el("h3", { text: m.name }), m.id === S.me ? el("span", { class: "you", text: "You" }) : null),
         m.role ? el("span", { class: "role", text: m.role }) : null,
         el("div", { class: "prog" }, el("div", { class: "track" }, el("div", { class: "fill", style: `width:${all.length ? Math.round(done / all.length * 100) : 0}%` })), `${done}/${all.length} done`)),
-      list.length ? el("ul", { class: "tasks" }, list.map(t => taskRow(t, m.id))) : el("p", { class: "empty", style: "padding:10px 14px;margin:0", text: all.length ? "All done." : "No tasks yet." }),
+      list.length ? el("ul", { class: "tasks" }, list.map(t => taskRow(t, m.id))) : el("p", { class: "empty", style: "padding:10px 14px;margin:0", text: all.length ? "All done." : mine.length ? "No upcoming tasks." : "No tasks yet." }),
       el("div", { class: "card-f w" }, el("button", { class: "btn ghost", type: "button", text: "+ Add task", onclick: () => taskModal(null, m.id) })));
   }));
   return el("section", { style: "display:grid;gap:14px" }, pick, head, cards);
@@ -293,7 +302,7 @@ function viewAgendas() {
 function taskRow(t, ownerId) {
   const st = dueState(t); const n = commentsOf(t.id).length;
   const others = assignees(t).filter(id => id !== ownerId);
-  return el("li", { class: `task ${t.done ? "done" : ""}` },
+  return el("li", { class: `task ${t.done ? "done" : ""} ${isPast(t) ? "past" : ""}` },
     el("input", { type: "checkbox", checked: !!t.done, disabled: S.readonly, "aria-label": `Mark "${t.title}" as ${t.done ? "not done" : "done"}`,
       onchange: e => write(db => db.doc("tasks/" + t.id).update({ done: e.target.checked, doneAt: e.target.checked ? new Date().toISOString() : null })) }),
     el("button", { class: "task-main", type: "button", onclick: () => taskModal(t) },
@@ -586,6 +595,10 @@ onAuthStateChanged(auth, user => {
   authEl.hidden = true; appEl.hidden = false;
   start();
 });
+
+// Re-render when the day changes, so passed tasks leave the agendas without a reload.
+let renderedDay = todayStr();
+setInterval(() => { if (todayStr() !== renderedDay) { renderedDay = todayStr(); render(); } }, 60000);
 
 function start() {
   S.db = dbApi; S.status = "connecting"; S.error = null; S.slow = false;
