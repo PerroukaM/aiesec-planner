@@ -56,6 +56,7 @@ const S = {
   agendaTeam: store.get("agendaTeam", ""),
   hideDone: store.get("hideDone", false),
   showPast: store.get("showPast", false),
+  productFilter: store.get("productFilter", ""),
   pickedMe: store.get("me", ""),
   // The signed-in person's member record: matched by email, else the member they picked.
   get me() {
@@ -76,6 +77,16 @@ const namesOf = ids => ids.map(id => memberById(id)?.name || "Someone").join(", 
 const tcVar = tid => { const t = teamById(tid); return t ? `var(--t${(t.color ?? 0) % 8})` : "var(--muted)"; };
 const teamLabel = tid => { const t = teamById(tid); return t ? (t.short || t.name) : "Whole LC"; };
 const commentsOf = tid => S.comments.filter(c => c.taskId === tid).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+// Marketing tasks belong to one AIESEC product.
+const PRODUCTS = [
+  { id: "GV", name: "Global Volunteer", color: "var(--gv)" },
+  { id: "GTa", name: "Global Talent", color: "var(--gta)" },
+  { id: "GTe", name: "Global Teacher", color: "var(--gte)" }
+];
+const productById = id => PRODUCTS.find(p => p.id === id);
+const isMarketing = tid => { const t = teamById(tid); return !!t && (/^mkt$/i.test(t.short || "") || /marketing/i.test(t.name || "")); };
+const productTag = id => { const p = productById(id); return p ? el("span", { class: "product", "--pc": p.color, title: p.name, text: p.id }) : null; };
+
 // A task leaves the agendas once its deadline day is over. It is never deleted
 // and stays on the calendar.
 const isPast = t => !!t.due && t.due.slice(0, 10) < todayStr();
@@ -257,7 +268,10 @@ function viewAgendas() {
   const team = teamById(tid);
   const ms = membersOf(tid);
   if (S.me && ms.some(m => m.id === S.me)) ms.sort((a, b) => (b.id === S.me) - (a.id === S.me));
-  const teamAll = S.tasks.filter(t => assignees(t).some(id => ms.some(m => m.id === id)));
+  const mkt = isMarketing(tid);
+  const pf = mkt && productById(S.productFilter) ? S.productFilter : "";
+  const byProduct = t => !pf || t.product === pf;
+  const teamAll = S.tasks.filter(t => assignees(t).some(id => ms.some(m => m.id === id)) && byProduct(t));
   const pastCount = teamAll.filter(isPast).length;
   const teamTasks = teamAll.filter(t => !isPast(t));
   const open = teamTasks.filter(t => !t.done);
@@ -277,13 +291,20 @@ function viewAgendas() {
     el("button", { class: "btn primary w", type: "button", text: "+ New task", onclick: () => taskModal(null, ms.find(m => m.id === S.me)?.id || ms[0]?.id) })
   );
 
+  const setFilter = id => { S.productFilter = pf === id ? "" : id; store.set("productFilter", S.productFilter); render(); };
+  const products = mkt ? el("div", { class: "toolbar" },
+    el("span", { class: "label", text: "Product" }),
+    el("div", { class: "chips", role: "radiogroup", "aria-label": "Show tasks for product" },
+      el("button", { class: "chip", type: "button", role: "radio", "aria-checked": String(!pf), "aria-pressed": String(!pf), text: "All", onclick: () => setFilter("") }),
+      PRODUCTS.map(p => el("button", { class: "chip", type: "button", role: "radio", "--tc": p.color, title: p.name, "aria-checked": String(pf === p.id), "aria-pressed": String(pf === p.id), text: p.id, onclick: () => setFilter(p.id) })))) : null;
+
   if (!ms.length) return el("section", { style: "display:grid;gap:14px" }, pick, head,
     el("div", { class: "hero-empty" }, el("h2", { text: `No one in ${team.short || team.name} yet` }),
       el("p", { text: "Add the team's members, then each person gets their own agenda here." }),
       el("button", { class: "btn primary w", type: "button", text: "+ Add member", onclick: () => memberModal(null, tid) })));
 
   const cards = el("div", { class: "cards" }, ms.map(m => {
-    const mine = S.tasks.filter(t => assignees(t).includes(m.id));
+    const mine = S.tasks.filter(t => assignees(t).includes(m.id) && byProduct(t));
     const all = mine.filter(t => !isPast(t));
     const done = all.filter(t => t.done).length;
     const shown = S.showPast ? mine : all;
@@ -296,7 +317,7 @@ function viewAgendas() {
       list.length ? el("ul", { class: "tasks" }, list.map(t => taskRow(t, m.id))) : el("p", { class: "empty", style: "padding:10px 14px;margin:0", text: all.length ? "All done." : mine.length ? "No upcoming tasks." : "No tasks yet." }),
       el("div", { class: "card-f w" }, el("button", { class: "btn ghost", type: "button", text: "+ Add task", onclick: () => taskModal(null, m.id) })));
   }));
-  return el("section", { style: "display:grid;gap:14px" }, pick, head, cards);
+  return el("section", { style: "display:grid;gap:14px" }, pick, products, head, cards);
 }
 
 function taskRow(t, ownerId) {
@@ -306,7 +327,7 @@ function taskRow(t, ownerId) {
     el("input", { type: "checkbox", checked: !!t.done, disabled: S.readonly, "aria-label": `Mark "${t.title}" as ${t.done ? "not done" : "done"}`,
       onchange: e => write(db => db.doc("tasks/" + t.id).update({ done: e.target.checked, doneAt: e.target.checked ? new Date().toISOString() : null })) }),
     el("button", { class: "task-main", type: "button", onclick: () => taskModal(t) },
-      el("span", { class: "task-title", text: t.title }),
+      el("span", { class: "task-title" }, productTag(t.product), t.title),
       el("span", { class: "meta" },
         t.due ? el("span", { class: `due ${st}`, text: (st === "overdue" ? "Overdue · " : "") + fmtDue(t.due) }) : el("span", { text: "No deadline" }),
         others.length ? el("span", { class: "with", text: `with ${namesOf(others)}` }) : null,
@@ -403,7 +424,7 @@ function taskModal(task, memberId) {
   let picked = task ? [...assignees(t)] : (memberId ? [memberId] : []);
   const pickedBox = el("div", { class: "chips" });
   const adder = el("select", { id: "tk-add", "aria-label": "Add member to this task" });
-  const drawPicked = () => {
+  let drawPicked = () => {
     pickedBox.replaceChildren(...picked.map(id => { const mm = memberById(id); return el("span", { class: "chip person", "--tc": tcVar(mm?.teamId) },
       mm ? mm.name : "Someone",
       S.readonly ? null : el("button", { class: "x", type: "button", "aria-label": `Remove ${mm ? mm.name : "member"} from this task`, text: "×", onclick: () => { picked = picked.filter(x => x !== id); drawPicked(); } })); }));
@@ -413,6 +434,17 @@ function taskModal(task, memberId) {
     adder.hidden = S.readonly || adder.options.length < 2;
   };
   adder.addEventListener("change", () => { if (adder.value) { picked.push(adder.value); drawPicked(); adder.focus(); } });
+  let product = productById(t.product) ? t.product : "";
+  const prodBox = el("div", { class: "chips", role: "radiogroup", "aria-label": "Product" });
+  const prodField = el("div", { class: "field" }, el("span", { class: "field-label", text: "Product (Marketing)" }), prodBox);
+  const drawProducts = () => {
+    prodField.hidden = !picked.some(id => isMarketing(memberById(id)?.teamId));
+    prodBox.replaceChildren(...PRODUCTS.map(p => el("button", { class: "chip", type: "button", role: "radio", "--tc": p.color, title: p.name,
+      "aria-checked": String(product === p.id), "aria-pressed": String(product === p.id), disabled: S.readonly, text: p.id,
+      onclick: () => { product = p.id; drawProducts(); } })));
+  };
+  const _drawPicked = drawPicked;
+  drawPicked = () => { _drawPicked(); drawProducts(); };
   drawPicked();
   const who = el("div", { class: "assignees" }, pickedBox, adder);
   const dd = el("input", { type: "date", id: "tk-date", value: t.due ? t.due.slice(0, 10) : "" });
@@ -424,13 +456,15 @@ function taskModal(task, memberId) {
     if (!title.value.trim()) { err.textContent = "Describe the task."; err.hidden = false; return; }
     if (!picked.length) { err.textContent = "Add at least one member."; err.hidden = false; return; }
     if (tt.value && !dd.value) { err.textContent = "Add a date for the deadline time."; err.hidden = false; return; }
-    const data = { title: title.value.trim(), memberIds: [...picked], memberId: picked[0], due: dd.value ? dd.value + (tt.value ? "T" + tt.value : "") : "", notes: notes.value.trim(), done: done.checked,
+    const needsProduct = !prodField.hidden;
+    if (needsProduct && !product) { err.textContent = "Choose the product: GV, GTa or GTe."; err.hidden = false; return; }
+    const data = { title: title.value.trim(), product: needsProduct ? product : "", memberIds: [...picked], memberId: picked[0], due: dd.value ? dd.value + (tt.value ? "T" + tt.value : "") : "", notes: notes.value.trim(), done: done.checked,
       doneAt: done.checked ? (t.doneAt || new Date().toISOString()) : null, createdAt: t.createdAt || new Date().toISOString(), createdBy: t.createdBy || S.me || "" };
     const ok = await write(db => task ? db.doc("tasks/" + task.id).set(data) : db.collection("tasks").add(data), task ? "Task updated" : "Task added");
     if (ok) { const m = memberById(picked[0]); if (m && !task) { S.agendaTeam = m.teamId; store.set("agendaTeam", m.teamId); } closeModal(); render(); }
   };
   const form = el("form", { class: "form", onsubmit: x => { x.preventDefault(); save(); } },
-    field("Task", title), el("div", { class: "field" }, el("span", { class: "field-label", text: "Members" }), who),
+    field("Task", title), el("div", { class: "field" }, el("span", { class: "field-label", text: "Members" }), who), prodField,
     el("div", { class: "two" }, field("Deadline date", dd), field("Deadline time", tt)),
     field("Notes", notes), el("label", { class: "check" }, done, "Done"), err,
     el("div", { class: "actions" },

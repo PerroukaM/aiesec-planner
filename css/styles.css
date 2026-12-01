@@ -8,6 +8,7 @@ img { max-width: 100%; }
   --bg: #F2F3F7; --surface: #FFFFFF; --surface-2: #E9EBF2; --line: #D8DBE5;
   --fg: #141A26; --muted: #5B6476; --accent: #3341D6; --accent-fg: #FFFFFF;
   --danger: #C2362B; --warn: #A86200; --ok: #1E7F4F;
+  --gv: #F85A40; --gta: #0CB9C1; --gte: #F48924;
   --t0: #2F6FE0; --t1: #D9480F; --t2: #2B8A3E; --t3: #AE3EC9; --t4: #C2255C; --t5: #0C8599; --t6: #9C7700; --t7: #5F3DC4;
   --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -17,12 +18,14 @@ img { max-width: 100%; }
   --bg: #0E121A; --surface: #161B25; --surface-2: #1F2532; --line: #2B3242;
   --fg: #E6E9F0; --muted: #98A1B3; --accent: #8390FF; --accent-fg: #0E121A;
   --danger: #FF7B6F; --warn: #F0AE4A; --ok: #5DD39A;
+  --gv: #FF7A63; --gta: #2FD0D8; --gte: #FFA04A;
   --t0: #6EA0FF; --t1: #FF8A50; --t2: #5FCB75; --t3: #D884F0; --t4: #F06C9B; --t5: #3CC6DB; --t6: #E2BE3C; --t7: #9C84FF;
   color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0E121A; --surface: #161B25; --surface-2: #1F2532; --line: #2B3242;
   --fg: #E6E9F0; --muted: #98A1B3; --accent: #8390FF; --accent-fg: #0E121A;
   --danger: #FF7B6F; --warn: #F0AE4A; --ok: #5DD39A;
+  --gv: #FF7A63; --gta: #2FD0D8; --gte: #FFA04A;
   --t0: #6EA0FF; --t1: #FF8A50; --t2: #5FCB75; --t3: #D884F0; --t4: #F06C9B; --t5: #3CC6DB; --t6: #E2BE3C; --t7: #9C84FF;
   color-scheme: dark }
 
@@ -207,3 +210,7 @@ body.readonly .w { display: none !important; }
 .whoami { margin-left: 0; }
 @media (max-width: 640px) { .right { margin-left: 0; width: 100%; } }
 .task.past { opacity: 0.6; }
+
+/* Marketing product tag (GV / GTa / GTe) */
+.product { --pc: var(--muted); display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; color: var(--pc); background: color-mix(in srgb, var(--pc) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--pc) 45%, transparent); border-radius: 4px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; text-decoration: none; }
+.task.done .product { opacity: 0.7; }
